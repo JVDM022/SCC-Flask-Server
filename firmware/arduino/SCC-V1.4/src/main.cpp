@@ -558,12 +558,14 @@ void loop() {
 
   // ----- MOTOR TIMER -----
   bool pumpWasAllowed = pumpTempAllowed;
-  int16_t pumpEnableCx100 = PUMP_ENABLE_Cx100;
+  // The pump window follows the operator setpoint (SETPOINT command).
+  int16_t pumpEnableCx100 = targetSetpointCx100;
+  int16_t pumpDisableCx100 = pumpDisableForSetpoint(targetSetpointCx100);
   if (controlMode == CTRL_PID_HOLD && mpcOverrideFresh(mpcOverride, now) &&
       mpcOverride.preheatTargetCx100 > pumpEnableCx100) {
     pumpEnableCx100 = mpcOverride.preheatTargetCx100;
   }
-  bool mlPreheatWaiting = pumpEnableCx100 > PUMP_ENABLE_Cx100 &&
+  bool mlPreheatWaiting = pumpEnableCx100 > targetSetpointCx100 &&
       !pumpOnCmd && tempCx100 < pumpEnableCx100;
   if (!heaterEnabled) {
     // Pump-only operation: not gated on bath temperature.
@@ -571,7 +573,8 @@ void loop() {
   } else if (mlPreheatWaiting) {
     pumpTempAllowed = false;
   } else {
-    pumpTempAllowed = nextPumpTempAllowedAt(pumpTempAllowed, tempCx100, pumpEnableCx100);
+    pumpTempAllowed = nextPumpTempAllowedBand(pumpTempAllowed, tempCx100,
+                                              pumpEnableCx100, pumpDisableCx100);
   }
 
   if (!pumpWasAllowed && pumpTempAllowed) {

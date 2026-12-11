@@ -314,3 +314,27 @@ def test_alarm_clears_when_condition_returns_to_normal(client):
         alarm = Alarm.query.filter_by(alarm_code="HEATER_LOCKOUT").one()
         assert alarm.active is False
         assert alarm.cleared_at is not None
+
+
+@pytest.mark.parametrize("value", [119.9, 128.6, "abc", None, True])
+def test_setpoint_rejects_values_outside_firmware_range(client, value):
+    response = client.post(
+        "/api/control/setpoint", json={"setpoint_c": value}, headers={"X-API-Key": "test-write-key"}
+    )
+    assert response.status_code == 400
+    with client.application.app_context():
+        assert ControlCommand.query.count() == 0
+
+
+def test_setpoint_keeps_only_newest_unsent_value_and_reports_it(client):
+    headers = {"X-API-Key": "test-write-key"}
+    assert client.get("/api/control/setpoint").get_json()["setpoint_c"] == 125.0
+    assert client.post("/api/control/setpoint", json={"setpoint_c": 122}, headers=headers).status_code == 200
+    assert client.post("/api/control/setpoint", json={"setpoint_c": "126.5"}, headers=headers).status_code == 200
+
+    with client.application.app_context():
+        commands = ControlCommand.query.filter_by(command_type="SETPOINT").all()
+        assert [c.setpoint_c for c in commands] == [126.5]
+    body = client.get("/api/control/setpoint").get_json()
+    assert body["setpoint_c"] == 126.5
+    assert body["applied"] is False

@@ -128,3 +128,49 @@ def test_gateway_drains_queued_commands_in_one_poll(monkeypatch):
 
     assert gateway.drain_commands() == 2
     assert handled == ["SET_HEATER", "SET_PUMP"]
+
+
+class _FakeResponse:
+    def __init__(self, body):
+        self._body = body
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._body
+
+
+class _LineSerial:
+    def __init__(self, line):
+        self.line = line
+        self.writes = []
+
+    def readline(self):
+        return self.line
+
+    def write(self, data):
+        self.writes.append(data)
+
+    def flush(self):
+        return None
+
+
+def test_gateway_restores_setpoint_when_arduino_boots(monkeypatch):
+    gateway = NucGateway(config())
+    gateway.serial_conn = _LineSerial(b"event,ms,temp_c,adc,dtemp_c_per_s\r\n")
+    monkeypatch.setattr(gateway.session, "get", lambda *a, **k: _FakeResponse({"requested": True, "setpoint_c": 126.5}))
+
+    gateway.read_once()
+
+    assert gateway.serial_conn.writes == [b"SETPOINT 126.50\n"]
+
+
+def test_gateway_leaves_default_setpoint_when_none_requested(monkeypatch):
+    gateway = NucGateway(config())
+    gateway.serial_conn = _LineSerial(b"event,ms,temp_c\n")
+    monkeypatch.setattr(gateway.session, "get", lambda *a, **k: _FakeResponse({"requested": False, "setpoint_c": 125.0}))
+
+    gateway.read_once()
+
+    assert gateway.serial_conn.writes == []

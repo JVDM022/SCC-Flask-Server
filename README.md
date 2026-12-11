@@ -71,7 +71,8 @@ The Flask backend subscribes to Mosquitto when `MQTT_ENABLED=1`, parses MQTT pay
 - `GET /api/ml/prediction`: predicted temperatures for +1s, +5s, and +10s when models exist.
 - `GET /api/mpc/status`: closed-loop enablement, model horizons, watchdog, and latest command state.
 - `GET /api/mpc/recommendation`: advisory heater PWM recommendation.
-- `POST /api/control/setpoint`: store a desired setpoint command.
+- `GET /api/control/setpoint`: current operator target temperature and allowed range.
+- `POST /api/control/setpoint`: queue a new target temperature (120 to 128.5 C).
 - `POST /api/control/power`: queue a whole-system (heater + pump) on/off command through the Intel NUC gateway.
 - `POST /api/control/heater`: queue a heater-only on/off command.
 - `POST /api/control/pump`: queue a pump-only on/off command.

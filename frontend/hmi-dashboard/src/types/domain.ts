@@ -263,3 +263,14 @@ export interface ControlCommandStatus {
   server_time: string | null;
   commands: ControlCommandRecord[];
 }
+
+export interface SetpointStatus {
+  setpoint_c: number;
+  requested: boolean;
+  applied: boolean;
+  id: number | null;
+  created_at: string | null;
+  min_c: number;
+  max_c: number;
+  default_c: number;
+}

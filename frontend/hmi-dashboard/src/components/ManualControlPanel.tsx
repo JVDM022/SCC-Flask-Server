@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import {
   fetchControlCommands,
+  fetchSetpoint,
   queueHeaterCommand,
   queueManualKill,
   queuePowerCommand,
@@ -12,6 +13,7 @@ import {
 } from '../api/client';
 import type { Telemetry } from '../types/domain';
 import { formatNumber, modeLabel } from '../utils';
+import { SetpointControl } from './SetpointControl';
 
 type Actuator = 'heater' | 'pump';
 type ControlAction = 'heater' | 'pump' | 'power' | 'kill';
@@ -79,6 +81,14 @@ export function ManualControlPanel({ latest }: ManualControlPanelProps) {
     refetchInterval: 2000,
     retry: 1,
   });
+
+  const setpointQuery = useQuery({
+    queryKey: ['control-setpoint'],
+    queryFn: fetchSetpoint,
+    refetchInterval: 3000,
+    retry: 1,
+  });
+  const targetC = setpointQuery.data?.setpoint_c ?? 125;
 
   // Tick once a second while something is waiting so timeouts surface.
   const waiting = pending.heater !== null || pending.pump !== null;
@@ -194,20 +204,20 @@ export function ManualControlPanel({ latest }: ManualControlPanelProps) {
     : 'Regulates bath to setpoint when on';
   const pumpDetail = !pumpOn
     ? heaterOn
-      ? 'Doses only once the bath reaches 125 C'
+      ? `Doses only once the bath reaches ${formatNumber(targetC, 1)} C`
       : 'Runs its dosing cycle on its own when on'
     : latest?.pump_on
       ? `Pulsing · PWM ${formatNumber(latest?.motor_pwm, 0)}`
       : latest?.pump_allowed
         ? 'Enabled · waiting for next dosing pulse'
-        : 'Enabled · waiting for bath to reach 125 C';
+        : `Enabled · waiting for bath to reach ${formatNumber(targetC, 1)} C`;
 
   return (
     <section className={`panel safety-control-panel ${manualKillActive ? 'safety-control-panel--active' : ''}`}>
       <div className="panel__header">
         <div>
           <h2>Manual System Control</h2>
-          <p>Run the heater and pump together or on their own. Arduino safety limits always apply.</p>
+          <p>Run the heater and pump together or on their own, and set the target temperature. Arduino safety limits always apply.</p>
         </div>
         <ShieldAlert size={20} />
       </div>
@@ -215,6 +225,7 @@ export function ManualControlPanel({ latest }: ManualControlPanelProps) {
       <div className="control-grid">
         {actuatorCard('heater', 'Heater', Flame, heaterDetail)}
         {actuatorCard('pump', 'Pump', RotateCcw, pumpDetail)}
+        <SetpointControl setpoint={setpointQuery.data} controllerSetpointC={latest?.setpoint_c} heaterOn={heaterOn} />
 
         <div className="actuator-card actuator-card--system">
           <div className="actuator-card__head">

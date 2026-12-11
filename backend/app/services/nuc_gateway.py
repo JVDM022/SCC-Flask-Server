@@ -25,6 +25,8 @@ DEFAULT_RIG_ID = "rig-01"
 # Control commands queued together (e.g. heater + pump) are drained in one
 # poll so the second actuator does not wait a full poll interval.
 MAX_COMMANDS_PER_POLL = 10
+# The firmware prints its CSV header once at boot.
+ARDUINO_BOOT_HEADER_PREFIX = "event,ms,"
 
 
 @dataclass(frozen=True)
@@ -266,6 +268,22 @@ class NucGateway:
         if cmd_id > 0:
             self.ack_command(cmd_id, "success", f"Delivered {serial_line.split()[0]} to Arduino UART")
 
+    def restore_setpoint(self) -> None:
+        try:
+            response = self.session.get(
+                api_url(self.config.api_base_url, "/api/control/setpoint"),
+                headers=api_headers(self.config.api_key),
+                timeout=self.config.request_timeout_s,
+            )
+            response.raise_for_status()
+            body = response.json()
+            if not body.get("requested"):
+                return
+            self.write_serial_command(f"SETPOINT {float(body['setpoint_c']):.2f}")
+            LOGGER.info("Arduino boot detected; restored setpoint %.2f C", float(body["setpoint_c"]))
+        except Exception as exc:
+            LOGGER.warning("Could not restore setpoint after Arduino boot: %s", exc)
+
     def drain_commands(self, max_commands: int = MAX_COMMANDS_PER_POLL) -> int:
         handled = 0
         while handled < max_commands:
@@ -288,6 +306,12 @@ class NucGateway:
             return
         line = raw.decode("utf-8", errors="replace").strip()
         if not line:
+            return
+        if line.startswith(ARDUINO_BOOT_HEADER_PREFIX):
+            # The Arduino just (re)booted, e.g. because opening the serial port
+            # toggles DTR. Firmware boots at its default setpoint, so restore
+            # the operator's.
+            self.restore_setpoint()
             return
         try:
             parsed = parse_csv_line(line)

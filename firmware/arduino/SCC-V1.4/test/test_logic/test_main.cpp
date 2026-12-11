@@ -93,6 +93,18 @@ void test_pump_temperature_gate_uses_low_hysteresis() {
   TEST_ASSERT_FALSE(nextPumpTempAllowed(true, PUMP_DISABLE_Cx100));
 }
 
+void test_pump_window_follows_setpoint() {
+  // Default 125 C setpoint keeps the original 125 C / 123 C window.
+  TEST_ASSERT_EQUAL_INT16(PUMP_DISABLE_Cx100, pumpDisableForSetpoint(SETPOINT_Cx100));
+  // A 127 C setpoint stops the pump at 125 C.
+  TEST_ASSERT_EQUAL_INT16(12500, pumpDisableForSetpoint(12700));
+  TEST_ASSERT_FALSE(nextPumpTempAllowedBand(false, 12650, 12700, 12500));
+  TEST_ASSERT_TRUE(nextPumpTempAllowedBand(false, 12700, 12700, 12500));
+  TEST_ASSERT_FALSE(nextPumpTempAllowedBand(true, 12500, 12700, 12500));
+  // A 121 C setpoint never lets the pump pull the bath below the safe low limit.
+  TEST_ASSERT_EQUAL_INT16(SAFE_TEMP_LOW_Cx100, pumpDisableForSetpoint(12100));
+}
+
 void test_pump_temperature_gate_blocks_upper_limit() {
   TEST_ASSERT_FALSE(nextPumpTempAllowed(false, SAFE_TEMP_HIGH_Cx100));
   TEST_ASSERT_FALSE(nextPumpTempAllowed(true, SAFE_TEMP_HIGH_Cx100));
@@ -387,6 +399,7 @@ static void runFunctionTests() {
   RUN_TEST(test_pump_temperature_gate_can_wait_for_ml_preheat_target);
   RUN_TEST(test_pump_enable_threshold_matches_operating_setpoint);
   RUN_TEST(test_pump_temperature_gate_uses_low_hysteresis);
+  RUN_TEST(test_pump_window_follows_setpoint);
   RUN_TEST(test_pump_temperature_gate_blocks_upper_limit);
   RUN_TEST(test_pump_pwm_has_startup_kick_then_normal_pwm);
   RUN_TEST(test_motor_timer_uses_enabled_state_and_cycle_phase);

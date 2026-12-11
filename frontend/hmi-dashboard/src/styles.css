@@ -457,9 +457,21 @@ button {
 
 .control-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
   margin-top: 12px;
+}
+
+@media (min-width: 760px) {
+  .control-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1600px) {
+  .control-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .actuator-card {
@@ -524,6 +536,7 @@ button {
 .actuator-card__buttons .safety-button {
   flex: 1 1 110px;
   justify-content: center;
+  white-space: nowrap;
 }
 
 .actuator-state {
@@ -552,6 +565,93 @@ button {
 .actuator-state--critical {
   color: #fecaca;
   background: rgba(239, 68, 68, 0.16);
+}
+
+.actuator-card--setpoint .actuator-card__head svg {
+  color: #f59e0b;
+}
+
+.setpoint-form {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.setpoint-step {
+  width: 42px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.setpoint-step:hover {
+  border-color: rgba(245, 158, 11, 0.6);
+}
+
+.setpoint-input {
+  flex: 1 1 80px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.setpoint-input:focus-within {
+  border-color: rgba(245, 158, 11, 0.8);
+}
+
+.setpoint-input input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  background: transparent;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.setpoint-input input::-webkit-outer-spin-button,
+.setpoint-input input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.setpoint-input input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.setpoint-input span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.safety-button--setpoint {
+  justify-content: center;
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(120, 53, 15, 0.42);
+}
+
+.setpoint-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setpoint-hint--error {
+  color: #fecaca;
 }
 
 .safety-control-actions:empty {

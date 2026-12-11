@@ -11,6 +11,7 @@ import type {
   MqttStatus,
   MpcRecommendation,
   PredictionResponse,
+  SetpointStatus,
   PumpCycle,
   RigEvent,
   Telemetry,
@@ -221,4 +222,12 @@ export async function fetchControlCommands(): Promise<ControlCommandStatus> {
     server_time: result?.server_time || null,
     commands: Array.isArray(result?.commands) ? result.commands : [],
   };
+}
+
+export async function fetchSetpoint(): Promise<SetpointStatus> {
+  return getJson<SetpointStatus>('/control/setpoint');
+}
+
+export async function queueSetpoint(setpointC: number): Promise<SetpointStatus & { status: string }> {
+  return postJson('/control/setpoint', { setpoint_c: setpointC });
 }

@@ -287,24 +287,69 @@ def mpc_status():
     return jsonify(runtime_status())
 
 
+# Must match the firmware's accepted range (SAFE_TEMP_LOW .. OFF_LOCKOUT_HIGH in
+# firmware/arduino/SCC-V1.4/include/config.h); values outside it are ignored there.
+SETPOINT_MIN_C = 120.0
+SETPOINT_MAX_C = 128.5
+DEFAULT_SETPOINT_C = 125.0
+
+
+def _latest_setpoint_command() -> ControlCommand | None:
+    return (
+        ControlCommand.query.filter_by(command_type="SETPOINT")
+        .order_by(ControlCommand.created_at.desc(), ControlCommand.id.desc())
+        .first()
+    )
+
+
+def _setpoint_response(command: ControlCommand | None) -> dict:
+    return {
+        "setpoint_c": command.setpoint_c if command else DEFAULT_SETPOINT_C,
+        "requested": command is not None,
+        "applied": bool(command.applied) if command else True,
+        "id": command.id if command else None,
+        "created_at": command.created_at.isoformat() if command and command.created_at else None,
+        "min_c": SETPOINT_MIN_C,
+        "max_c": SETPOINT_MAX_C,
+        "default_c": DEFAULT_SETPOINT_C,
+    }
+
+
+@api.get("/control/setpoint")
+def get_control_setpoint():
+    """Operator target temperature (the most recent SETPOINT request)."""
+    return jsonify(_setpoint_response(_latest_setpoint_command()))
+
+
 @api.post("/control/setpoint")
 @require_api_key
 def control_setpoint():
     payload = request.get_json(silent=True) or {}
+    raw = payload.get("setpoint_c")
+    if isinstance(raw, bool):
+        raw = None
     try:
-        setpoint_c = float(payload["setpoint_c"])
-    except (KeyError, TypeError, ValueError):
+        setpoint_c = round(float(raw), 2)
+    except (TypeError, ValueError):
         return jsonify({"status": "error", "message": "setpoint_c must be provided as a number."}), 400
+    if not SETPOINT_MIN_C <= setpoint_c <= SETPOINT_MAX_C:
+        return jsonify(
+            {
+                "status": "error",
+                "message": f"Setpoint must be between {SETPOINT_MIN_C:g} and {SETPOINT_MAX_C:g} C.",
+            }
+        ), 400
 
+    # Only the newest unsent setpoint matters.
+    ControlCommand.query.filter_by(command_type="SETPOINT", applied=False).delete(synchronize_session=False)
     command = ControlCommand(command_type="SETPOINT", value=0, setpoint_c=setpoint_c)
     db.session.add(command)
     db.session.commit()
     return jsonify(
         {
-            "status": "ok",
-            "id": command.id,
-            "setpoint_c": setpoint_c,
-            "warning": "ESP32 firmware safety limits, heater lockout, manual kill, and hard kill still dominate.",
+            "status": "queued",
+            **_setpoint_response(command),
+            "warning": "Arduino firmware safety limits, heater lockout, manual kill, and hard kill still dominate.",
         }
     )
 
