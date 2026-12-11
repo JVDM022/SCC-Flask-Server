@@ -23,6 +23,13 @@ static inline bool nextPumpTempAllowed(bool currentAllowed, int16_t tempCx100) {
   return nextPumpTempAllowedAt(currentAllowed, tempCx100, PUMP_ENABLE_Cx100);
 }
 
+// With the heater disabled there is no thermal process to protect, so an
+// operator-enabled pump doses on its normal cycle. The upper safety limit
+// still blocks it (hard kill also shuts the whole system down at that point).
+static inline bool standalonePumpAllowed(int16_t tempCx100) {
+  return tempCx100 < SAFE_TEMP_HIGH_Cx100;
+}
+
 static inline uint8_t pumpPwmForPhase(uint32_t phaseMs) {
   if (phaseMs >= MOTOR_ON_MS) {
     return 0;

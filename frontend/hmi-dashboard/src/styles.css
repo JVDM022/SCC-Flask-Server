@@ -455,6 +455,109 @@ button {
   background: rgba(239, 68, 68, 0.14);
 }
 
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.actuator-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  transition: border-color 140ms ease;
+}
+
+.actuator-card--heater.actuator-card--on {
+  border-color: rgba(249, 115, 22, 0.6);
+}
+
+.actuator-card--pump.actuator-card--on {
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.actuator-card--pending {
+  border-color: rgba(245, 158, 11, 0.6);
+}
+
+.actuator-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.actuator-card__head svg {
+  color: var(--muted);
+}
+
+.actuator-card--heater .actuator-card__head svg {
+  color: #fb923c;
+}
+
+.actuator-card--pump .actuator-card__head svg {
+  color: var(--accent);
+}
+
+.actuator-card__name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.actuator-card__detail {
+  margin: 0;
+  min-height: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.actuator-card__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actuator-card__buttons .safety-button {
+  flex: 1 1 110px;
+  justify-content: center;
+}
+
+.actuator-state {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.actuator-state--on {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.actuator-state--off {
+  color: #cbd5e1;
+  background: rgba(100, 116, 139, 0.18);
+}
+
+.actuator-state--pending {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.actuator-state--critical {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.safety-control-actions:empty {
+  display: none;
+}
+
 .status-indicator {
   display: inline-flex;
   align-items: center;

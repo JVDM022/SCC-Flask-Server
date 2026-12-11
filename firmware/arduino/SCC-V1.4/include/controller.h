@@ -32,6 +32,8 @@ uint8_t applyMotorBias(uint8_t basePwm, uint32_t now);
 uint8_t telemetryControlModeCode();
 
 void resetAutotune(uint32_t now);
+bool autotuneCompleted();
+void resumeHeaterControl(uint32_t now);
 void finishAutotune(uint32_t now, int16_t tempCx100);
 bool setTargetSetpointCx100(int16_t setpointCx100);
 uint8_t computeAutotunePwm(int16_t tempCx100, uint32_t now);

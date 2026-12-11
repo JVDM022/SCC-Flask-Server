@@ -1,5 +1,6 @@
 import type {
   Alarm,
+  ControlCommandStatus,
   DashboardData,
   Device,
   FirmwareArtifact,
@@ -62,10 +63,20 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || `${path} returned ${response.status}`);
+    throw new Error(await errorMessage(response, path));
   }
   return response.json() as Promise<T>;
+}
+
+async function errorMessage(response: Response, path: string): Promise<string> {
+  const body = await response.text();
+  try {
+    const parsed = JSON.parse(body) as { message?: string };
+    if (parsed.message) return parsed.message;
+  } catch {
+    // Not JSON; fall back to the raw body.
+  }
+  return body || `${path} returned ${response.status}`;
 }
 
 function settledValue<T>(result: PromiseSettledResult<T>, fallback: T): T {
@@ -149,15 +160,7 @@ export async function uploadFirmwareArtifact(target: FirmwareTarget, file: File)
     body: form,
   });
   if (!response.ok) {
-    const body = await response.text();
-    let message = body;
-    try {
-      const parsed = JSON.parse(body) as { message?: string };
-      message = parsed.message || body;
-    } catch {
-      // Keep the response text when the backend did not return JSON.
-    }
-    throw new Error(message || `/firmware/artifacts returned ${response.status}`);
+    throw new Error(await errorMessage(response, '/firmware/artifacts'));
   }
   return response.json() as Promise<FirmwareArtifact>;
 }
@@ -208,4 +211,14 @@ export async function queueHeaterCommand(enabled: boolean): Promise<{ status: st
 
 export async function queuePumpCommand(enabled: boolean): Promise<{ status: string; id: number; enabled: boolean }> {
   return postJson('/control/pump', { enabled });
+}
+
+export async function fetchControlCommands(): Promise<ControlCommandStatus> {
+  const result = await getJson<ControlCommandStatus>('/control/commands?limit=20');
+  return {
+    pending_count: Number(result?.pending_count || 0),
+    oldest_pending_at: result?.oldest_pending_at || null,
+    server_time: result?.server_time || null,
+    commands: Array.isArray(result?.commands) ? result.commands : [],
+  };
 }

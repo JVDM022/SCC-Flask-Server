@@ -136,7 +136,9 @@ static void stopHeater() {
   heaterSet(0);
   heaterEnabled = false;
   heating = false;
-  heaterLockout = true;
+  // Lockout is a thermal hysteresis flag recomputed by the controller; leaving
+  // it set here would raise a false HEATER_LOCKOUT alarm during pump-only runs.
+  heaterLockout = false;
   pidIntegral = 0.0f;
 }
 
@@ -161,7 +163,7 @@ static bool systemCanStart() {
 
 static void startHeater(uint32_t now) {
   if (!heaterEnabled) {
-    resetAutotune(now);
+    resumeHeaterControl(now);
     heaterEnabled = true;
   }
 }
@@ -378,7 +380,7 @@ void setup() {
   heaterSet(0);
   motorSet(false);
   heaterEnabled = false;
-  motorEnabled = false; // fail-safe boot: web SET_ON 1 is required
+  motorEnabled = false; // fail-safe boot: SET_ON / SET_HEATER / SET_PUMP required
 
   Serial.begin(115200);
 
@@ -563,7 +565,10 @@ void loop() {
   }
   bool mlPreheatWaiting = pumpEnableCx100 > PUMP_ENABLE_Cx100 &&
       !pumpOnCmd && tempCx100 < pumpEnableCx100;
-  if (mlPreheatWaiting) {
+  if (!heaterEnabled) {
+    // Pump-only operation: not gated on bath temperature.
+    pumpTempAllowed = standalonePumpAllowed(tempCx100);
+  } else if (mlPreheatWaiting) {
     pumpTempAllowed = false;
   } else {
     pumpTempAllowed = nextPumpTempAllowedAt(pumpTempAllowed, tempCx100, pumpEnableCx100);

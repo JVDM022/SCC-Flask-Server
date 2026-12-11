@@ -246,3 +246,20 @@ export type PageId =
   | 'mqtt-fleet'
   | 'events'
   | 'settings';
+
+export interface ControlCommandRecord {
+  id: number;
+  type: string;
+  value: number;
+  setpoint_c: number | null;
+  applied: boolean;
+  created_at: string | null;
+  sent_at: string | null;
+}
+
+export interface ControlCommandStatus {
+  pending_count: number;
+  oldest_pending_at: string | null;
+  server_time: string | null;
+  commands: ControlCommandRecord[];
+}

@@ -33,6 +33,9 @@ static uint32_t lastRiseCrossMs = 0;
 static int16_t cycleMaxCx100 = -32768;
 static int16_t cycleMinCx100 = 32767;
 uint32_t autotuneStartMs = 0;
+// Set once a relay autotune (or its timeout fallback) has produced gains, so
+// an operator can cycle the heater without repeating the 30 minute autotune.
+static bool autotuneDone = false;
 
 static float clampf(float x, float lo, float hi) {
   if (x < lo) return lo;
@@ -138,6 +141,29 @@ void finishAutotune(uint32_t now, int16_t tempCx100) {
   pidLastTempC = tempCx100 / 100.0f;
   pidLastMs = now;
   controlMode = CTRL_PID_RAMP;
+  autotuneDone = true;
+}
+
+bool autotuneCompleted() {
+  return autotuneDone;
+}
+
+void resumeHeaterControl(uint32_t now) {
+  // Re-enabling the heater after autotune keeps the tuned gains and ramps the
+  // PID setpoint up again; only a first start runs the relay autotune.
+  if (!autotuneDone) {
+    resetAutotune(now);
+    return;
+  }
+  controlMode = CTRL_PID_RAMP;
+  activeSetpointCx100 = PID_RAMP_START_Cx100;
+  if (activeSetpointCx100 > targetSetpointCx100) {
+    activeSetpointCx100 = targetSetpointCx100;
+  }
+  pidIntegral = 0.0f;
+  pidLastMs = 0;  // first PID sample re-initialises derivative state
+  heaterLockout = false;
+  heating = false;
 }
 
 bool setTargetSetpointCx100(int16_t setpointCx100) {

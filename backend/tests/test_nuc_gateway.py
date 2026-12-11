@@ -114,3 +114,17 @@ def test_gateway_command_polling_continues_when_telemetry_post_fails(monkeypatch
         pass
 
     assert handled == [{"cmdId": 1, "type": "SET_ON", "value": 1}]
+
+
+def test_gateway_drains_queued_commands_in_one_poll(monkeypatch):
+    gateway = NucGateway(config())
+    queue = [
+        {"cmdId": 100000001, "type": "SET_HEATER", "value": 1},
+        {"cmdId": 100000002, "type": "SET_PUMP", "value": 0},
+    ]
+    handled = []
+    monkeypatch.setattr(gateway, "poll_command", lambda: queue.pop(0) if queue else None)
+    monkeypatch.setattr(gateway, "handle_command", lambda command: handled.append(command["type"]))
+
+    assert gateway.drain_commands() == 2
+    assert handled == ["SET_HEATER", "SET_PUMP"]

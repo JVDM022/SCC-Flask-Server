@@ -5,11 +5,32 @@ telemetry over UART.
 
 ## Startup and Power Commands
 
-The controller always boots with the heater and pump off. It will not begin
-autotune, heating, or timed pump operation until it receives `SET_ON 1` over
-UART. `SET_ON 0` turns both outputs off. `KILL 1` also turns both outputs off
-and latches the emergency-stop state; after `KILL 0`, a new `SET_ON 1` command
-is required to restart the rig.
+The controller always boots with the heater and pump off. Nothing runs until
+it receives a start command over UART:
+
+| Command | Effect |
+| --- | --- |
+| `SET_ON 1` / `SET_ON 0` | Heater and pump on / both off |
+| `SET_HEATER 1` / `SET_HEATER 0` | Heater only; the pump is left as it is |
+| `SET_PUMP 1` / `SET_PUMP 0` | Pump only; the heater is left as it is |
+| `KILL 1` / `KILL 0` | Latch / release the emergency stop |
+
+`KILL 1` turns both outputs off and latches the emergency stop; after `KILL 0`
+the rig stays off until a new start command arrives. Start commands are
+refused while the emergency stop, a sensor fault, or the runtime limit is
+active.
+
+The first heater start runs the relay autotune. Later heater restarts keep the
+tuned gains and go straight to the PID ramp instead of repeating the autotune.
+
+Pump behaviour depends on the heater:
+
+- **Heater on:** the pump is temperature-gated. It doses only once the bath
+  reaches 125 C and stops at or below 123 C, so it never cools a bath that is
+  still heating.
+- **Heater off (pump only):** the pump runs its normal dosing cycle
+  (1 s every 30 s) whatever the bath temperature. The 130 C hard kill still
+  applies.
 
 ## ESP32-Driven Firmware Update Prep
 

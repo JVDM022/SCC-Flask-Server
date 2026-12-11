@@ -228,6 +228,44 @@ void test_autotune_timeout_switches_to_pid_ramp() {
   TEST_ASSERT_EQUAL_INT16(PID_RAMP_START_Cx100, activeSetpointCx100);
 }
 
+void test_heater_restart_before_autotune_runs_autotune() {
+  autotuneDone = false;
+  controlMode = CTRL_PID_HOLD;
+
+  resumeHeaterControl(5000);
+
+  TEST_ASSERT_FALSE(autotuneCompleted());
+  TEST_ASSERT_EQUAL_UINT8(CTRL_AUTOTUNE_WARMUP, controlMode);
+  TEST_ASSERT_EQUAL_UINT32(5000, autotuneStartMs);
+}
+
+void test_heater_restart_after_autotune_resumes_pid_ramp() {
+  resetAutotune(1000);
+  (void)computeAutotunePwm(AUTOTUNE_WARMUP_Cx100 - 1, 1000 + AUTOTUNE_TIMEOUT_MS + 1);
+  TEST_ASSERT_TRUE(autotuneCompleted());
+
+  controlMode = CTRL_PID_HOLD;
+  activeSetpointCx100 = SETPOINT_Cx100;
+  pidIntegral = 25.0f;
+  pidLastMs = 4000;
+  heaterLockout = true;
+
+  resumeHeaterControl(9000);
+
+  TEST_ASSERT_EQUAL_UINT8(CTRL_PID_RAMP, controlMode);
+  TEST_ASSERT_EQUAL_INT16(PID_RAMP_START_Cx100, activeSetpointCx100);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, pidIntegral);
+  TEST_ASSERT_EQUAL_UINT32(0, pidLastMs);
+  TEST_ASSERT_FALSE(heaterLockout);
+  autotuneDone = false;
+}
+
+void test_standalone_pump_ignores_low_bath_temperature() {
+  TEST_ASSERT_TRUE(standalonePumpAllowed(2500));
+  TEST_ASSERT_TRUE(standalonePumpAllowed(PUMP_DISABLE_Cx100));
+  TEST_ASSERT_FALSE(standalonePumpAllowed(SAFE_TEMP_HIGH_Cx100));
+}
+
 void test_pid_first_sample_initializes_without_output() {
   resetAutotune(1000);
   controlMode = CTRL_PID_RAMP;
@@ -362,6 +400,9 @@ static void runFunctionTests() {
   RUN_TEST(test_reset_autotune_restores_initial_controller_state);
   RUN_TEST(test_autotune_warmup_pwm_and_relay_transition);
   RUN_TEST(test_autotune_timeout_switches_to_pid_ramp);
+  RUN_TEST(test_heater_restart_before_autotune_runs_autotune);
+  RUN_TEST(test_heater_restart_after_autotune_resumes_pid_ramp);
+  RUN_TEST(test_standalone_pump_ignores_low_bath_temperature);
   RUN_TEST(test_pid_first_sample_initializes_without_output);
   RUN_TEST(test_pid_lockout_disables_output_and_clears_integral);
   RUN_TEST(test_pid_ramp_advances_to_final_hold);

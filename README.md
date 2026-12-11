@@ -72,7 +72,11 @@ The Flask backend subscribes to Mosquitto when `MQTT_ENABLED=1`, parses MQTT pay
 - `GET /api/mpc/status`: closed-loop enablement, model horizons, watchdog, and latest command state.
 - `GET /api/mpc/recommendation`: advisory heater PWM recommendation.
 - `POST /api/control/setpoint`: store a desired setpoint command.
-- `POST /api/control/power`: queue a controller on/off command through the Intel NUC gateway.
+- `POST /api/control/power`: queue a whole-system (heater + pump) on/off command through the Intel NUC gateway.
+- `POST /api/control/heater`: queue a heater-only on/off command.
+- `POST /api/control/pump`: queue a pump-only on/off command.
+- `POST /api/control/manual-kill`: latch or release the emergency stop.
+- `GET /api/control/commands`: recent control commands and whether the NUC gateway has delivered them.
 - `POST /api/telemetry`: JSON telemetry ingest used by the Intel NUC gateway and development tools.
 - `POST /api/telemetry/csv`: development/manual CSV import, not the live ESP32 path.
 

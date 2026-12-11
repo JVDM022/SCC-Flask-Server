@@ -224,15 +224,47 @@ def test_latest_power_command_supersedes_older_unsent_state(client):
         assert commands[0].value == 0
 
 
-def test_individual_actuator_command_supersedes_older_full_system_command(client):
+def test_individual_actuator_command_keeps_pending_full_system_command_in_order(client):
     headers = {"X-API-Key": "test-write-key"}
     assert client.post("/api/control/power", json={"enabled": True}, headers=headers).status_code == 200
+    assert client.post("/api/control/pump", json={"enabled": False}, headers=headers).status_code == 200
+
+    with client.application.app_context():
+        commands = ControlCommand.query.order_by(ControlCommand.id.asc()).all()
+        assert [(c.command_type, c.value) for c in commands] == [("SET_ON", 1), ("SET_PUMP", 0)]
+
+
+def test_heater_and_pump_commands_are_independent(client):
+    headers = {"X-API-Key": "test-write-key"}
+    assert client.post("/api/control/heater", json={"enabled": True}, headers=headers).status_code == 200
     assert client.post("/api/control/pump", json={"enabled": True}, headers=headers).status_code == 200
+    assert client.post("/api/control/heater", json={"enabled": False}, headers=headers).status_code == 200
+
+    with client.application.app_context():
+        commands = ControlCommand.query.order_by(ControlCommand.id.asc()).all()
+        assert [(c.command_type, c.value) for c in commands] == [("SET_PUMP", 1), ("SET_HEATER", 0)]
+
+
+def test_power_command_supersedes_pending_actuator_commands(client):
+    headers = {"X-API-Key": "test-write-key"}
+    assert client.post("/api/control/heater", json={"enabled": True}, headers=headers).status_code == 200
+    assert client.post("/api/control/pump", json={"enabled": True}, headers=headers).status_code == 200
+    assert client.post("/api/control/power", json={"enabled": False}, headers=headers).status_code == 200
 
     with client.application.app_context():
         commands = ControlCommand.query.all()
-        assert len(commands) == 1
-        assert commands[0].command_type == "SET_PUMP"
+        assert [(c.command_type, c.value) for c in commands] == [("SET_ON", 0)]
+
+
+def test_control_commands_reports_pending_delivery(client):
+    headers = {"X-API-Key": "test-write-key"}
+    assert client.post("/api/control/heater", json={"enabled": True}, headers=headers).status_code == 200
+
+    body = client.get("/api/control/commands").get_json()
+    assert body["pending_count"] == 1
+    assert body["oldest_pending_at"] is not None
+    assert body["commands"][0]["type"] == "SET_HEATER"
+    assert body["commands"][0]["applied"] is False
 
 
 def test_emergency_stop_cancels_unsent_start_command(client):

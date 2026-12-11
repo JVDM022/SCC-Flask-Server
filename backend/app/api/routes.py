@@ -309,71 +309,29 @@ def control_setpoint():
     )
 
 
-@api.post("/control/manual-kill")
-@require_api_key
-def control_manual_kill():
+ACTUATOR_COMMAND_TYPES = ("SET_ON", "SET_HEATER", "SET_PUMP")
+MPC_COMMAND_TYPES = ("MPC_PWM", "MPC_CONTROL")
+CONTROL_COMMAND_TYPES = ("KILL", "SETPOINT", *ACTUATOR_COMMAND_TYPES, *MPC_COMMAND_TYPES)
+
+
+def _enabled_from_request() -> tuple[bool | None, tuple | None]:
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict) or not isinstance(payload.get("enabled"), bool):
-        return jsonify({"status": "error", "message": "enabled must be provided as a boolean"}), 400
-    enabled = payload["enabled"]
-    # Keep only the newest unsent kill state. An emergency stop also cancels
-    # any queued start command so it cannot run after the stop is released.
-    ControlCommand.query.filter_by(command_type="KILL", applied=False).delete(synchronize_session=False)
-    if enabled:
-        ControlCommand.query.filter(
-            ControlCommand.command_type.in_(["SET_ON", "SET_HEATER", "SET_PUMP", "MPC_PWM", "MPC_CONTROL"]),
-            ControlCommand.applied.is_(False),
-        ).delete(synchronize_session=False)
-    command = ControlCommand(command_type="KILL", value=1 if enabled else 0, setpoint_c=0.0)
-    db.session.add(command)
-    db.session.commit()
-    return jsonify(
-        {
-            "status": "queued",
-            "id": command.id,
-            "type": "KILL",
-            "value": command.value,
-            "manual_kill": enabled,
-            "warning": "Manual kill commands are polled by the Intel NUC gateway and enforced by Arduino firmware.",
-        }
-    )
+        return None, (jsonify({"status": "error", "message": "enabled must be provided as a boolean"}), 400)
+    return payload["enabled"], None
 
 
-@api.post("/control/power")
-@require_api_key
-def control_power():
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict) or not isinstance(payload.get("enabled"), bool):
-        return jsonify({"status": "error", "message": "enabled must be provided as a boolean"}), 400
-    enabled = payload["enabled"]
-    # A queued power command represents desired state, so a newer click
-    # supersedes any older unsent ON/OFF command.
+def _drop_unsent(command_types) -> None:
     ControlCommand.query.filter(
-        ControlCommand.command_type.in_(["SET_ON", "SET_HEATER", "SET_PUMP", "MPC_PWM", "MPC_CONTROL"]),
+        ControlCommand.command_type.in_(list(command_types)),
         ControlCommand.applied.is_(False),
     ).delete(synchronize_session=False)
-    command = ControlCommand(command_type="SET_ON", value=1 if enabled else 0, setpoint_c=0.0)
-    db.session.add(command)
-    db.session.commit()
-    return jsonify(
-        {
-            "status": "queued",
-            "id": command.id,
-            "type": "SET_ON",
-            "value": command.value,
-            "enabled": enabled,
-            "warning": "Power commands are polled by the Intel NUC gateway and enforced by Arduino firmware safety limits.",
-        }
-    )
 
 
-def _queue_actuator_command(command_type: str, enabled: bool):
-    # The newest actuator request supersedes an older full-system request, but
-    # preserves a pending request for the other actuator.
-    ControlCommand.query.filter(
-        ControlCommand.command_type.in_(["SET_ON", command_type, "MPC_PWM", "MPC_CONTROL"]),
-        ControlCommand.applied.is_(False),
-    ).delete(synchronize_session=False)
+def _queue_command(command_type: str, enabled: bool, superseded: tuple[str, ...], warning: str, **extra):
+    # Queued commands describe desired state and are delivered in order by the
+    # Intel NUC gateway. Only commands made obsolete by this one are dropped.
+    _drop_unsent(superseded)
     command = ControlCommand(command_type=command_type, value=1 if enabled else 0, setpoint_c=0.0)
     db.session.add(command)
     db.session.commit()
@@ -384,24 +342,114 @@ def _queue_actuator_command(command_type: str, enabled: bool):
             "type": command_type,
             "value": command.value,
             "enabled": enabled,
-            "warning": "The Arduino firmware continues to enforce emergency, sensor, temperature, and runtime safety limits.",
+            **extra,
+            "warning": warning,
         }
+    )
+
+
+@api.post("/control/manual-kill")
+@require_api_key
+def control_manual_kill():
+    enabled, error = _enabled_from_request()
+    if error:
+        return error
+    # Keep only the newest unsent kill state. An emergency stop also cancels
+    # any queued start command so it cannot run after the stop is released.
+    superseded = ("KILL", *ACTUATOR_COMMAND_TYPES, *MPC_COMMAND_TYPES) if enabled else ("KILL",)
+    return _queue_command(
+        "KILL",
+        enabled,
+        superseded,
+        "Manual kill commands are polled by the Intel NUC gateway and enforced by Arduino firmware.",
+        manual_kill=enabled,
+    )
+
+
+@api.post("/control/power")
+@require_api_key
+def control_power():
+    enabled, error = _enabled_from_request()
+    if error:
+        return error
+    # Whole-system state replaces every unsent heater/pump/MPC request.
+    return _queue_command(
+        "SET_ON",
+        enabled,
+        (*ACTUATOR_COMMAND_TYPES, *MPC_COMMAND_TYPES),
+        "Power commands are polled by the Intel NUC gateway and enforced by Arduino firmware safety limits.",
+    )
+
+
+def _queue_actuator_command(command_type: str, enabled: bool):
+    # The newest request for one actuator replaces an older unsent request for
+    # the same actuator. A pending whole-system SET_ON is kept and delivered
+    # first, so "Turn On" followed by "Pump Off" leaves the heater running.
+    superseded = (command_type, *MPC_COMMAND_TYPES) if command_type == "SET_HEATER" else (command_type,)
+    return _queue_command(
+        command_type,
+        enabled,
+        superseded,
+        "The Arduino firmware continues to enforce emergency, sensor, temperature, and runtime safety limits.",
     )
 
 
 @api.post("/control/heater")
 @require_api_key
 def control_heater():
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict) or not isinstance(payload.get("enabled"), bool):
-        return jsonify({"status": "error", "message": "enabled must be provided as a boolean"}), 400
-    return _queue_actuator_command("SET_HEATER", payload["enabled"])
+    enabled, error = _enabled_from_request()
+    if error:
+        return error
+    return _queue_actuator_command("SET_HEATER", enabled)
 
 
 @api.post("/control/pump")
 @require_api_key
 def control_pump():
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict) or not isinstance(payload.get("enabled"), bool):
-        return jsonify({"status": "error", "message": "enabled must be provided as a boolean"}), 400
-    return _queue_actuator_command("SET_PUMP", payload["enabled"])
+    enabled, error = _enabled_from_request()
+    if error:
+        return error
+    return _queue_actuator_command("SET_PUMP", enabled)
+
+
+@api.get("/control/commands")
+def control_commands():
+    """Recent operator/MPC control commands and their delivery state.
+
+    Lets the HMI show whether a button press is still waiting for the Intel NUC
+    gateway or has been written to the Arduino.
+    """
+    limit = request.args.get("limit", default=20, type=int)
+    rows = (
+        ControlCommand.query.filter(ControlCommand.command_type.in_(CONTROL_COMMAND_TYPES))
+        .order_by(ControlCommand.created_at.desc(), ControlCommand.id.desc())
+        .limit(max(1, min(limit, 200)))
+        .all()
+    )
+    pending = ControlCommand.query.filter(
+        ControlCommand.command_type.in_(CONTROL_COMMAND_TYPES),
+        ControlCommand.applied.is_(False),
+    ).order_by(ControlCommand.created_at.asc()).first()
+    pending_count = ControlCommand.query.filter(
+        ControlCommand.command_type.in_(CONTROL_COMMAND_TYPES),
+        ControlCommand.applied.is_(False),
+    ).count()
+    return jsonify(
+        {
+            "pending_count": pending_count,
+            "oldest_pending_at": pending.created_at.isoformat() if pending else None,
+            "server_time": datetime.utcnow().isoformat(),
+            "commands": [
+                {
+                    "id": row.id,
+                    "type": row.command_type,
+                    "value": row.value,
+                    "setpoint_c": row.setpoint_c,
+                    "applied": bool(row.applied),
+                    "created_at": row.created_at.isoformat() if row.created_at else None,
+                    "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+                }
+                for row in rows
+            ],
+        }
+    )

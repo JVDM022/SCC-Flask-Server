@@ -22,6 +22,9 @@ DEFAULT_SERIAL_BAUD = 115200
 DEFAULT_DEVICE_ID = "intel-nuc-gateway"
 DEFAULT_SITE_ID = "site-01"
 DEFAULT_RIG_ID = "rig-01"
+# Control commands queued together (e.g. heater + pump) are drained in one
+# poll so the second actuator does not wait a full poll interval.
+MAX_COMMANDS_PER_POLL = 10
 
 
 @dataclass(frozen=True)
@@ -263,6 +266,20 @@ class NucGateway:
         if cmd_id > 0:
             self.ack_command(cmd_id, "success", f"Delivered {serial_line.split()[0]} to Arduino UART")
 
+    def drain_commands(self, max_commands: int = MAX_COMMANDS_PER_POLL) -> int:
+        handled = 0
+        while handled < max_commands:
+            command = self.poll_command()
+            if command is None:
+                break
+            command_type = str(command.get("type") or "").strip().upper()
+            self.handle_command(command)
+            handled += 1
+            if command_type == "ARDUINO_OTA":
+                # Flashing resets the Arduino; let it boot before more commands.
+                break
+        return handled
+
     def read_once(self) -> None:
         if self.serial_conn is None:
             raise RuntimeError("serial port is not open")
@@ -308,9 +325,7 @@ class NucGateway:
 
             if now - last_poll >= self.config.poll_interval_s:
                 try:
-                    command = self.poll_command()
-                    if command is not None:
-                        self.handle_command(command)
+                    self.drain_commands()
                 except Exception as exc:
                     LOGGER.exception("NUC gateway command polling error: %s", exc)
                 finally:
